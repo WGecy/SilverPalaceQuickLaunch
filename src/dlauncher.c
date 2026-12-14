@@ -783,7 +783,9 @@ static void print_help_text(void)
     out_w(L"\r\n");
 }
 
-static int ask_for_path(wchar_t *ship_out, int cap, int attempts)
+/* intro: one-line reason shown above the help text. NULL means "first run". */
+static int ask_for_path(wchar_t *ship_out, int cap, int attempts,
+                        const wchar_t *intro)
 {
     wchar_t line[PATH_BUF];
     wchar_t why[512];
@@ -791,7 +793,9 @@ static int ask_for_path(wchar_t *ship_out, int cap, int attempts)
     int i;
 
     print_banner();
-    out_w(L"  首次运行，需要记录游戏位置。\r\n\r\n");
+    out_w(L"  ");
+    out_w(intro ? intro : L"首次运行，需要记录游戏位置。");
+    out_w(L"\r\n\r\n");
     print_help_text();
 
     for (i = 0; i < attempts; ++i) {
@@ -852,6 +856,7 @@ int wmain(int argc, wchar_t **argv)
     int force_config = 0;
     int have_ship = 0;
     int interactive = 0;
+    int stale = 0;
 
     /* Allow "SilverPalaceQuickLaunch.exe -set <path>" for scripted setup and
        "--path <path>" / plain "<path>" for drag & drop. */
@@ -923,6 +928,7 @@ int wmain(int argc, wchar_t **argv)
                 have_ship = 1;
             } else {
                 interactive = 1;   /* stale config -> ask again */
+                stale = 1;
             }
         } else {
             interactive = 1;       /* first run */
@@ -945,12 +951,10 @@ int wmain(int argc, wchar_t **argv)
                         APP_TITLE, MB_ICONERROR | MB_OK);
             return 1;
         }
-        if (force_config) {
-            print_banner();
-            out_w(L"  重新配置游戏路径。\r\n\r\n");
-            print_help_text();
-        }
-        if (!ask_for_path(ship_exe, PATH_BUF, 5)) {
+        if (!ask_for_path(ship_exe, PATH_BUF, 5,
+                         force_config ? L"重新配置游戏路径。"
+                                      : (stale ? L"配置文件里的游戏路径已失效，请重新指定。"
+                                               : NULL))) {
             if (g_have_console) {
                 out_w(L"\r\n  按回车键退出...\r\n");
                 read_line_w(err, 16);
