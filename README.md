@@ -128,19 +128,75 @@ return (Parts[4].Len() + KeyText.Len() == 1);      // 或两者都为空
 
 ## 用法
 
-### 方式一：直接运行 exe
+### 第一次运行：只需粘贴一次路径
 
-```bat
-SilverPalaceQuickLaunch.exe "D:\Games\SilverPalaceGames\Silver Palace"
+双击 `SilverPalaceQuickLaunch.exe`，会弹出一个命令行窗口：
+
+```
+  ============================================================
+   白银之城 / Silver Palace  免启动器直启
+   SilverPalaceQuickLaunch
+  ============================================================
+
+  首次运行，需要记录游戏位置。
+
+  请粘贴 SilverPalaceClient-Win64-Shipping.exe 的完整路径，例如：
+
+    D:\Games\SilverPalaceGames\Silver Palace\SilverPalace\
+      Binaries\Win64\SilverPalaceClient-Win64-Shipping.exe
+
+  也可以直接粘贴游戏根目录（含 SilverPalaceClient.exe 的那一层），
+  或者把文件/文件夹直接拖进本窗口。
+
+  游戏路径:
 ```
 
-不带参数时依次尝试环境变量 `SILVERPALACE_DIR`、默认路径 `D:\Games\SilverPalaceGames\Silver Palace`。
+把路径粘进去回车即可。以下三种写法都能识别：
 
-### 方式二：批处理
+| 你粘贴的内容 | 说明 |
+|---|---|
+| `...\Win64\SilverPalaceClient-Win64-Shipping.exe` | 直接给出游戏本体（推荐） |
+| `...\Silver Palace` | 游戏根目录，自动补 `\SilverPalace\Binaries\Win64\...` |
+| `...\Silver Palace\SilverPalaceClient.exe` | 外层启动壳，自动换成 Shipping |
 
-双击 `launch.bat`（可自行修改里面的 `GAME` 变量）。
+> 从资源管理器把文件或文件夹**拖进这个窗口**也可以，路径会自动带上引号并被正确处理。
 
-### 方式三：Python 参考实现
+路径正确时会在 exe 同目录写入 `SilverPalaceQuickLaunch.ini`：
+
+```ini
+# SilverPalaceQuickLaunch
+# 白银之城 / Silver Palace 免启动器直启配置文件
+#
+# game 指向 SilverPalaceClient-Win64-Shipping.exe 的完整路径。
+# 换机器/搬目录后直接改这一行即可；删除本文件则会重新询问。
+game=D:\Games\SilverPalaceGames\Silver Palace\SilverPalace\Binaries\Win64\SilverPalaceClient-Win64-Shipping.exe
+```
+
+然后游戏立即启动。
+
+### 之后每次运行：完全静默
+
+再双击 `SilverPalaceQuickLaunch.exe`，**不弹任何窗口**，直接进游戏。
+配置文件在 exe 同目录，和 exe 一起移动/备份即可。
+
+### 其他启动方式
+
+```bat
+SilverPalaceQuickLaunch.exe                  :: 读配置直接启动（静默）
+SilverPalaceQuickLaunch.exe -c               :: 重新配置游戏路径
+SilverPalaceQuickLaunch.exe -set "<路径>"    :: 只写配置，不启动
+SilverPalaceQuickLaunch.exe "<路径>"         :: 用指定路径启动并记住
+SilverPalaceQuickLaunch.exe -h               :: 帮助
+```
+
+也可以双击 `launch.bat`，效果等同直接双击 exe。
+
+### 换机器 / 搬目录
+
+* 游戏换位置：删掉 `SilverPalaceQuickLaunch.ini` 重新双击，或直接编辑里面的 `game=` 那一行。
+* 配置里的路径失效时，程序会自动重新弹出询问窗口，不会默默失败。
+
+### Python 参考实现（不需要 exe 时）
 
 ```bash
 pip install pycryptodome
@@ -152,10 +208,13 @@ python python/silverpalace_quick_launch.py "D:\Games\SilverPalaceGames\Silver Pa
 需要 MinGW-w64（或任何支持 `bcrypt` 的 Windows C 工具链）：
 
 ```bash
-gcc -O2 -o SilverPalaceQuickLaunch.exe src/dlauncher.c -lbcrypt
+gcc -O2 -municode -mwindows -o SilverPalaceQuickLaunch.exe src/dlauncher.c -lbcrypt
 ```
 
 或双击 `build.bat`。
+
+`-mwindows` 让程序以 GUI 子系统链接，双击时不会先闪一个黑框；
+`-municode` 启用 `wmain`，以便原生处理中文路径。
 
 无第三方运行时依赖，只用系统自带的 `bcrypt.dll`（Windows CNG）。
 
@@ -163,6 +222,9 @@ gcc -O2 -o SilverPalaceQuickLaunch.exe src/dlauncher.c -lbcrypt
 
 ```
 SilverPalaceQuickLaunch.exe
+   ├─ 读同目录 SilverPalaceQuickLaunch.ini
+   │     没有 → 弹命令行窗口问一次路径，校验后写回
+   │     有   → 不创建任何窗口
    ├─ BCrypt 做 AES-192-CBC + PKCS7 加密
    ├─ CreateFileMapping("SilverPalace_<hex>", 0x800) + MapViewOfFile
    │     └─ 写入 base64(AES(JSON))   ← 句柄必须保持不释放
@@ -193,6 +255,7 @@ LuaApp:DetectWindowsLauncher the game is not started by launcher ...        <- �
 SilverPalaceQuickLaunch/
 ├── src/dlauncher.c                     # 主实现（C，仅依赖系统 bcrypt.dll）
 ├── SilverPalaceQuickLaunch.exe         # 预编译好的 64 位 Windows 可执行文件
+├── SilverPalaceQuickLaunch.ini         # 首次运行生成，记录游戏路径（不提交）
 ├── python/silverpalace_quick_launch.py # Python 参考实现（pycryptodome）
 ├── tools/strings.py                    # 字符串提取（ASCII + UTF-16LE，带文件偏移）
 ├── tools/luad.py                       # 游戏自定义 Lua 5.4 字节码反汇编器
@@ -245,13 +308,29 @@ The JSON `Ticket` field must be five `|`-separated parts whose **last part is th
 key text** `dnMwVTlKbzFJejNUcEVmblRPUkhtN0Vo`. That single fact is what makes a launcher-free
 start possible.
 
-### Build & run
+### Usage
 
-```bash
-gcc -O2 -o SilverPalaceQuickLaunch.exe src/dlauncher.c -lbcrypt
-SilverPalaceQuickLaunch.exe "D:\Games\SilverPalaceGames\Silver Palace"
+Double-click `SilverPalaceQuickLaunch.exe` the first time: a console window asks for
+the full path of `SilverPalaceClient-Win64-Shipping.exe` (pasting the game root folder
+or `SilverPalaceClient.exe` works too). The path is saved to
+`SilverPalaceQuickLaunch.ini` next to the exe and the game starts.
+
+Every later run reads that file and starts the game **without showing any window**.
+
+```bat
+SilverPalaceQuickLaunch.exe                  :: silent start from config
+SilverPalaceQuickLaunch.exe -c               :: reconfigure
+SilverPalaceQuickLaunch.exe -set "<path>"    :: write config only
 ```
 
+### Build
+
+```bash
+gcc -O2 -municode -mwindows -o SilverPalaceQuickLaunch.exe src/dlauncher.c -lbcrypt
+```
+
+`-mwindows` links as a GUI subsystem binary so a double-click never flashes a console,
+`-municode` enables `wmain` for native Unicode paths.
 No third-party runtime dependencies — only the system `bcrypt.dll`.
 
 ### Disclaimer

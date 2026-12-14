@@ -16,7 +16,9 @@ if errorlevel 1 (
 )
 
 echo Building SilverPalaceQuickLaunch.exe ...
-"%GCC%" -O2 -Wall -o SilverPalaceQuickLaunch.exe src\dlauncher.c -lbcrypt
+rem -municode : wmain, so Chinese paths arrive as UTF-16 without codepage loss
+rem -mwindows : GUI subsystem, a double-click never flashes an extra console
+"%GCC%" -O2 -Wall -Wextra -municode -mwindows -o SilverPalaceQuickLaunch.exe src\dlauncher.c -lbcrypt
 if errorlevel 1 (
     echo [ERROR] build failed.
     pause

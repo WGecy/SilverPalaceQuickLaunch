@@ -6,15 +6,17 @@ Reproduces the handshake the official SilverPalaceLauncherCN performs so that
 the game's LuaBoot/LuaApp.lua -> DetectWindowsLauncher() check passes and the
 game does not call UWindowsLauncherExt:ExitGame().
 
-See ../README.md for the full analysis.
+Shares SilverPalaceQuickLaunch.ini with the C launcher, so you can configure
+once with either one.
+
+See ../README.md and ../docs/ANALYSIS.md for the full analysis.
 
 Requires: pip install pycryptodome
-Usage:    python silverpalace_quick_launch.py ["<game dir>"]
+Usage:    python silverpalace_quick_launch.py ["<game dir or Shipping.exe>"]
 """
 
 import base64
 import ctypes
-import ctypes.wintypes as wt
 import json
 import os
 import subprocess
@@ -40,8 +42,12 @@ IV_B64 = "MWFPUkZnNXRDMkFUNU1CTQ=="
 # against this literal string.
 TICKET_TAIL = "dnMwVTlKbzFJejNUcEVmblRPUkhtN0Vo"
 
-KEY = base64.b64decode(KEY_B64)   # 24 bytes
+KEY = base64.b64decode(KEY_B64)   # 24 bytes -> AES-192
 IV = base64.b64decode(IV_B64)     # 16 bytes
+
+CONFIG_NAME = "SilverPalaceQuickLaunch.ini"
+SHIP_REL = os.path.join("SilverPalace", "Binaries", "Win64",
+                        "SilverPalaceClient-Win64-Shipping.exe")
 
 DEFAULT_GAME_DIR = r"D:\Games\SilverPalaceGames\Silver Palace"
 
@@ -69,6 +75,79 @@ def encrypt(data: bytes) -> bytes:
     return base64.b64encode(AES.new(KEY, AES.MODE_CBC, IV).encrypt(pad(data, 16)))
 
 
+# ---------------------------------------------------------------- config
+
+def config_path() -> str:
+    return os.path.join(os.path.dirname(os.path.abspath(sys.argv[0])), CONFIG_NAME)
+
+
+def config_load():
+    p = config_path()
+    if not os.path.isfile(p):
+        return None
+    with open(p, "r", encoding="utf-8-sig", errors="replace") as f:
+        for line in f:
+            line = line.strip()
+            if not line or line[0] in "#;":
+                continue
+            if line.lower().startswith("game"):
+                _, _, value = line.partition("=")
+                value = value.strip().strip('"')
+                if value:
+                    return value
+    return None
+
+
+def config_save(exe_path: str) -> None:
+    text = (
+        "# SilverPalaceQuickLaunch\r\n"
+        "# 白银之城 / Silver Palace 免启动器直启配置文件\r\n"
+        "#\r\n"
+        "# game 指向 SilverPalaceClient-Win64-Shipping.exe 的完整路径。\r\n"
+        "# 换机器/搬目录后直接改这一行即可；删除本文件则会重新询问。\r\n"
+        "game=%s\r\n" % exe_path
+    )
+    with open(config_path(), "w", encoding="utf-8-sig", newline="") as f:
+        f.write(text)
+
+
+# ---------------------------------------------------------------- paths
+
+def resolve_shipping_exe(raw: str) -> str:
+    """Accept the Shipping exe, the game root, or the SilverPalaceClient.exe shell."""
+    p = raw.strip().strip('"').rstrip("\\")
+    if not p:
+        raise SystemExit("路径为空。")
+
+    if os.path.isdir(p):
+        for cand in (os.path.join(p, SHIP_REL),
+                     os.path.join(p, "SilverPalaceClient-Win64-Shipping.exe")):
+            if os.path.isfile(cand):
+                return os.path.abspath(cand)
+        raise SystemExit("在这个目录下找不到 " + SHIP_REL)
+
+    if os.path.isfile(p):
+        low = p.lower()
+        if low.endswith("-shipping.exe"):
+            return os.path.abspath(p)
+        if low.endswith("silverpalaceclient.exe"):
+            cand = os.path.join(os.path.dirname(p), SHIP_REL)
+            if os.path.isfile(cand):
+                return os.path.abspath(cand)
+            raise SystemExit("从 SilverPalaceClient.exe 推出的路径不存在：\n  " + cand)
+        raise SystemExit("这个文件不是 SilverPalaceClient-Win64-Shipping.exe。")
+
+    raise SystemExit("路径不存在。请检查是否复制完整（含盘符和 .exe）。")
+
+
+def derive_game_dir(exe_path: str) -> str:
+    """<root>\\SilverPalace\\Binaries\\Win64\\X.exe -> <root>"""
+    d = exe_path
+    for _ in range(4):
+        d = os.path.dirname(d)
+    return d if os.path.isdir(d) else os.path.dirname(exe_path)
+
+
 # ---------------------------------------------------------------- main logic
 
 def build_payload(game_dir: str, ticket: str, click_id: str, device_udid: str) -> bytes:
@@ -91,13 +170,27 @@ def build_payload(game_dir: str, ticket: str, click_id: str, device_udid: str) -
 
 
 def main(argv):
-    game_dir = argv[1] if len(argv) > 1 else os.environ.get("SILVERPALACE_DIR", DEFAULT_GAME_DIR)
-    game_dir = game_dir.rstrip("\\")
+    # --- figure out where the game lives ------------------------------
+    if len(argv) > 1 and not argv[1].startswith("-"):
+        ship = resolve_shipping_exe(argv[1])
+        config_save(ship)
+        print("配置已保存:", config_path())
+    else:
+        stored = config_load()
+        if stored:
+            try:
+                ship = resolve_shipping_exe(stored)
+            except SystemExit as e:
+                raise SystemExit("配置文件里的路径无效：%s\n%s" % (stored, e))
+        elif len(argv) > 1 and argv[1] in ("-c", "--config"):
+            raise SystemExit("请用: python %s \"<游戏路径>\"" % os.path.basename(argv[0]))
+        else:
+            raise SystemExit(
+                "还没有配置文件。请先运行一次：\n"
+                "  python %s \"D:\\Games\\SilverPalaceGames\\Silver Palace\"" % sys.argv[0])
 
-    win64 = os.path.join(game_dir, "SilverPalace", "Binaries", "Win64")
-    ship = os.path.join(win64, "SilverPalaceClient-Win64-Shipping.exe")
-    if not os.path.isfile(ship):
-        raise SystemExit("game executable not found:\n  %s" % ship)
+    game_dir = derive_game_dir(ship)
+    win64 = os.path.dirname(ship)
 
     # Five fields, last one must be TICKET_TAIL.
     ticket = "|".join([
@@ -108,7 +201,7 @@ def main(argv):
         TICKET_TAIL,
     ])
     click_id = uuid.uuid4().hex
-    device_udid = uuid.uuid4().hex          # any stable-looking value works
+    device_udid = uuid.uuid4().hex
     section_name = "SilverPalace_" + uuid.uuid4().hex
 
     payload = build_payload(game_dir, ticket, click_id, device_udid)
@@ -128,16 +221,9 @@ def main(argv):
     # -Key carries the encrypted section name.
     key_arg = encrypt(section_name.encode()).decode()
 
-    print("section :", section_name)
-    print("payload :", len(payload), "bytes (base64)")
-    print("exe     :", ship)
+    print("游戏程序:", ship)
 
-    proc = subprocess.Popen(
-        [ship, "SilverPalace", "-Key=" + key_arg],
-        cwd=win64,
-    )
-    print("started : pid", proc.pid)
-
+    proc = subprocess.Popen([ship, "SilverPalace", "-Key=" + key_arg], cwd=win64)
     try:
         return proc.wait()
     except KeyboardInterrupt:

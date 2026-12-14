@@ -2,6 +2,9 @@
 *.o
 *.obj
 
+# user-specific: records the local game path, never commit it
+SilverPalaceQuickLaunch.ini
+
 # python
 __pycache__/
 *.pyc

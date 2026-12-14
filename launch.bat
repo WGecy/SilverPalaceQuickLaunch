@@ -1,24 +1,21 @@
 @echo off
-setlocal
 rem ============================================================
 rem  Silver Palace - start the game without the official launcher
 rem ============================================================
+rem
+rem  This is only a convenience wrapper. It does exactly what
+rem  double-clicking SilverPalaceQuickLaunch.exe does:
+rem  read SilverPalaceQuickLaunch.ini and start the game.
+rem
+rem  First run: the exe asks for the game path and saves it.
+rem
 
-rem --- edit this if your game is installed elsewhere ---
-set "GAME=D:\Games\SilverPalaceGames\Silver Palace"
-
-set "EXE=%~dp0SilverPalaceQuickLaunch.exe"
-
-if not exist "%EXE%" (
+if not exist "%~dp0SilverPalaceQuickLaunch.exe" (
     echo [ERROR] SilverPalaceQuickLaunch.exe not found.
     echo         Run build.bat first, or download a release build.
     pause
     exit /b 1
 )
 
-echo Starting Silver Palace ...
-"%EXE%" "%GAME%"
-
-echo.
-echo Game exited.
-pause
+"%~dp0SilverPalaceQuickLaunch.exe"
+if errorlevel 1 pause

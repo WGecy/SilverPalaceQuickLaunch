@@ -2,11 +2,20 @@
 
 ## 用法 / Usage
 
-```bat
-SilverPalaceQuickLaunch.exe "D:\Games\SilverPalaceGames\Silver Palace"
-```
+**第一次运行**：双击 `SilverPalaceQuickLaunch.exe`，弹出的命令行窗口会询问
+`SilverPalaceClient-Win64-Shipping.exe` 的完整路径（粘贴游戏根目录或
+`SilverPalaceClient.exe` 也可以）。路径会存到 exe 同目录的
+`SilverPalaceQuickLaunch.ini`，随后游戏立即启动。
 
-不带参数时依次尝试环境变量 `SILVERPALACE_DIR`、默认路径。
+**之后每次**：再双击 exe，不弹任何窗口，直接进游戏。
+
+```bat
+SilverPalaceQuickLaunch.exe                  :: 读配置直接启动（静默）
+SilverPalaceQuickLaunch.exe -c               :: 重新配置游戏路径
+SilverPalaceQuickLaunch.exe -set "<路径>"    :: 只写配置，不启动
+SilverPalaceQuickLaunch.exe "<路径>"         :: 用指定路径启动并记住
+SilverPalaceQuickLaunch.exe -h               :: 帮助
+```
 
 ## 内容 / What it does
 

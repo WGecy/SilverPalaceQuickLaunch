@@ -371,6 +371,22 @@ SharedMemoryReader.Attach → 解密 → JSON → Ticket
 
 启动后约 25–30 秒播完 `Login_Loop.usm` 进入登录界面。
 
+### 游戏路径从哪来
+
+游戏位置不写死在程序里，而是存在 exe 同目录的 `SilverPalaceQuickLaunch.ini`：
+
+```ini
+game=D:\Games\SilverPalaceGames\Silver Palace\SilverPalace\Binaries\Win64\SilverPalaceClient-Win64-Shipping.exe
+```
+
+* 没有这个文件 → 弹命令行窗口问一次，校验通过后写回，然后启动。
+* 有 → 不创建任何窗口，直接启动。
+* 文件里的路径失效 → 回退到询问窗口，不静默失败。
+
+输入的路径会先经过 `resolve_shipping_exe()` 归一化，接受四种写法：
+Shipping.exe 本身、游戏根目录、`SilverPalaceClient.exe` 外壳、`Binaries\Win64` 目录。
+引号、尾部反斜杠、首尾空白都会被 `trim_w()` 去掉，所以从资源管理器拖进窗口的路径也能直接用。
+
 ---
 
 ## 附：关键常量速查
