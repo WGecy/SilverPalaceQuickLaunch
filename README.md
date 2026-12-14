@@ -36,7 +36,7 @@ function LuaApp.DetectWindowsLauncher()
     if UE.UWindowsLauncherExt.Get():VerifyLaunchToken(cmd) then
         print("LuaApp:DetectWindowsLauncher the game is started by launcher, continue...")
     else
-        print("LuaApp:DetectWindowsLauncher the game is not started by launcher, ...")
+        print("LuaApp:DetectWindowsLauncher the game is not started by launcher, continue without jumping back to launcher...")
         UE.UWindowsLauncherExt.Get():ExitGame()      -- <<< 这里退出，表现为"闪退"
     end
 end
@@ -186,6 +186,26 @@ LuaApp:DetectWindowsLauncher the game is started by launcher, continue...   <- �
 LuaApp:DetectWindowsLauncher the game is not started by launcher ...        <- 失败
     [C]: in method 'ExitGame'                                              <- 失败时的退出栈
 ```
+
+## 项目结构
+
+```
+SilverPalaceQuickLaunch/
+├── src/dlauncher.c                     # 主实现（C，仅依赖系统 bcrypt.dll）
+├── SilverPalaceQuickLaunch.exe         # 预编译好的 64 位 Windows 可执行文件
+├── python/silverpalace_quick_launch.py # Python 参考实现（pycryptodome）
+├── tools/strings.py                    # 字符串提取（ASCII + UTF-16LE，带文件偏移）
+├── tools/luad.py                       # 游戏自定义 Lua 5.4 字节码反汇编器
+├── docs/ANALYSIS.md                    # 完整逆向过程，含所有失败尝试
+├── build.bat                           # 用 MinGW 重新编译
+├── launch.bat                          # 双击即启动
+├── LICENSE                             # MIT
+└── README.md
+```
+
+**建议先读 [docs/ANALYSIS.md](docs/ANALYSIS.md)** —— 那里有从"闪退"到"跑通"的完整推理链，
+包括 `UWindowsLauncherExt::VerifyLaunchToken` 的两层校验、共享内存格式、
+以及为什么静态 patch `Shipping.exe` 行不通（`.text` 段启动后 1 秒内是加密的）。
 
 ## 逆向过程中确认的其他事实
 
