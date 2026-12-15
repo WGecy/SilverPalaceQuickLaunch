@@ -224,6 +224,8 @@ gcc -O2 -s -Wall -Wextra -municode -mwindows -o SilverPalaceQuickLaunch.exe src/
 
 或双击 `build.bat`（脚本化构建可传 `/nopause`）。
 
+构建产物 `SilverPalaceQuickLaunch.exe` 已被 `.gitignore` 忽略，不纳入版本控制；发布版作为 GitHub Release 附件提供。
+
 `-mwindows` 让程序以 GUI 子系统链接，双击时不会先闪一个黑框；
 `-municode` 启用 `wmain`，以便原生处理中文路径；
 `-s` 去掉符号表以减小体积。
@@ -274,7 +276,7 @@ LuaApp:DetectWindowsLauncher the game is not started by launcher ...        <- �
 ```
 SilverPalaceQuickLaunch/
 ├── src/dlauncher.c                     # 主实现（C，仅依赖系统 bcrypt.dll）
-├── SilverPalaceQuickLaunch.exe         # 预编译好的 64 位 Windows 可执行文件
+├── SilverPalaceQuickLaunch.exe         # 由 build.bat 生成（不提交；发布版见 GitHub Releases）
 ├── SilverPalaceQuickLaunch.ini         # 首次运行生成，记录游戏路径（不提交）
 ├── python/silverpalace_quick_launch.py # Python 参考实现（pycryptodome）
 ├── tools/strings.py                    # 字符串提取（ASCII + UTF-16LE，含中文，带文件偏移）
