@@ -1,6 +1,7 @@
 # build output
 *.o
 *.obj
+SilverPalaceQuickLaunch.exe
 
 # user-specific: records the local game path, never commit it
 SilverPalaceQuickLaunch.ini
@@ -10,6 +11,10 @@ __pycache__/
 *.pyc
 .venv/
 venv/
+.pytest_cache/
+
+# local tool state
+.local/
 
 # editors
 .vscode/

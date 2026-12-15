@@ -170,7 +170,11 @@ return (Parts[4].Len() + KeyText.Len() == 1);      // 或两者都为空
 # game 指向 SilverPalaceClient-Win64-Shipping.exe 的完整路径。
 # 换机器/搬目录后直接改这一行即可；删除本文件则会重新询问。
 game=D:\Games\SilverPalaceGames\Silver Palace\SilverPalace\Binaries\Win64\SilverPalaceClient-Win64-Shipping.exe
+# 首次运行自动生成并复用，用于 DeviceUDID；一般无需修改。
+device_udid=0123456789abcdef0123456789abcdef
 ```
+
+只有路径变化、首次生成 `device_udid` 或执行 `-set`/带路径启动时才会重写配置文件，手工编辑的内容不会在每次启动时被覆盖。
 
 然后游戏立即启动。
 
@@ -191,6 +195,8 @@ SilverPalaceQuickLaunch.exe -h               :: 帮助
 
 也可以双击 `launch.bat`，效果等同直接双击 exe。
 
+> 通过管道/脚本调用时输出会正常写到 stdout；启动器会等待游戏退出并返回游戏的退出码。
+
 ### 换机器 / 搬目录
 
 * 游戏换位置：删掉 `SilverPalaceQuickLaunch.ini` 重新双击，或直接编辑里面的 `game=` 那一行。
@@ -201,22 +207,36 @@ SilverPalaceQuickLaunch.exe -h               :: 帮助
 ```bash
 pip install pycryptodome
 python python/silverpalace_quick_launch.py "D:\Games\SilverPalaceGames\Silver Palace"
+python python/silverpalace_quick_launch.py -c            # 重新配置
+python python/silverpalace_quick_launch.py -set "<路径>" # 只写配置
+python python/silverpalace_quick_launch.py -h            # 帮助
 ```
+
+与 C 版本共用 `SilverPalaceQuickLaunch.ini`（含 `device_udid`），CLI 语义一致；`pycryptodome` 只在真正启动时导入。
 
 ## 从源码构建
 
 需要 MinGW-w64（或任何支持 `bcrypt` 的 Windows C 工具链）：
 
 ```bash
-gcc -O2 -municode -mwindows -o SilverPalaceQuickLaunch.exe src/dlauncher.c -lbcrypt
+gcc -O2 -s -Wall -Wextra -municode -mwindows -o SilverPalaceQuickLaunch.exe src/dlauncher.c -lbcrypt
 ```
 
-或双击 `build.bat`。
+或双击 `build.bat`（脚本化构建可传 `/nopause`）。
 
 `-mwindows` 让程序以 GUI 子系统链接，双击时不会先闪一个黑框；
-`-municode` 启用 `wmain`，以便原生处理中文路径。
+`-municode` 启用 `wmain`，以便原生处理中文路径；
+`-s` 去掉符号表以减小体积。
 
 无第三方运行时依赖，只用系统自带的 `bcrypt.dll`（Windows CNG）。
+
+### 测试
+
+```bash
+python -m unittest discover -s . -p "test_*.py" -v
+```
+
+覆盖配置解析/读写（含 UTF-16 与原子写入）、四种路径输入与正斜杠、JSON 载荷大小上限、Python 加密往返（需要 pycryptodome），以及 `tools/` 下的 Lua 反汇编器与字符串提取工具。若仓库内有预编译的 `SilverPalaceQuickLaunch.exe`，还会运行 CLI 冒烟/集成测试（管道输出、`-set` 缺参、配置与 `device_udid` 持久化）。
 
 ## 工作原理
 
@@ -257,8 +277,11 @@ SilverPalaceQuickLaunch/
 ├── SilverPalaceQuickLaunch.exe         # 预编译好的 64 位 Windows 可执行文件
 ├── SilverPalaceQuickLaunch.ini         # 首次运行生成，记录游戏路径（不提交）
 ├── python/silverpalace_quick_launch.py # Python 参考实现（pycryptodome）
-├── tools/strings.py                    # 字符串提取（ASCII + UTF-16LE，带文件偏移）
+├── tools/strings.py                    # 字符串提取（ASCII + UTF-16LE，含中文，带文件偏移）
 ├── tools/luad.py                       # 游戏自定义 Lua 5.4 字节码反汇编器
+├── test_quick_launch.py                # Python 参考实现单元测试
+├── test_tools.py                       # luad/strings 工具测试
+├── test_cli.py                         # 预编译 exe 的 CLI 冒烟/集成测试
 ├── docs/ANALYSIS.md                    # 完整逆向过程，含所有失败尝试
 ├── build.bat                           # 用 MinGW 重新编译
 ├── launch.bat                          # 双击即启动
@@ -326,12 +349,22 @@ SilverPalaceQuickLaunch.exe -set "<path>"    :: write config only
 ### Build
 
 ```bash
-gcc -O2 -municode -mwindows -o SilverPalaceQuickLaunch.exe src/dlauncher.c -lbcrypt
+gcc -O2 -s -Wall -Wextra -municode -mwindows -o SilverPalaceQuickLaunch.exe src/dlauncher.c -lbcrypt
 ```
 
 `-mwindows` links as a GUI subsystem binary so a double-click never flashes a console,
-`-municode` enables `wmain` for native Unicode paths.
+`-municode` enables `wmain` for native Unicode paths, and `-s` strips symbols.
 No third-party runtime dependencies — only the system `bcrypt.dll`.
+
+### Tests
+
+```bash
+python -m unittest discover -s . -p "test_*.py" -v
+```
+
+Covers config parsing/round-trips (including UTF-16 and atomic writes), path resolution, payload size
+limits, Python crypto round-trip, the `tools/` helpers, and CLI smoke/integration tests when the
+prebuilt `SilverPalaceQuickLaunch.exe` is present.
 
 ### Disclaimer
 

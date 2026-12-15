@@ -377,14 +377,18 @@ SharedMemoryReader.Attach → 解密 → JSON → Ticket
 
 ```ini
 game=D:\Games\SilverPalaceGames\Silver Palace\SilverPalace\Binaries\Win64\SilverPalaceClient-Win64-Shipping.exe
+device_udid=0123456789abcdef0123456789abcdef
 ```
 
 * 没有这个文件 → 弹命令行窗口问一次，校验通过后写回，然后启动。
 * 有 → 不创建任何窗口，直接启动。
 * 文件里的路径失效 → 回退到询问窗口，不静默失败。
+* `device_udid` 首次自动生成并持久化复用，作为稳定的 `DeviceUDID`（官方启动器发送设备指纹，不再每次随机）。
+* 只有在路径变化、首次生成 `device_udid` 或 `-set` 时才会重写配置，采用临时文件 + 原子替换，不会覆盖用户手工编辑。
 
-输入的路径会先经过 `resolve_shipping_exe()` 归一化，接受四种写法：
+输入的路径会先经过 `resolve_shipping_exe()` 归一化（`GetFullPathNameW` + 分隔符归一化），接受四种写法：
 Shipping.exe 本身、游戏根目录、`SilverPalaceClient.exe` 外壳、`Binaries\Win64` 目录。
+只接受精确文件名 `SilverPalaceClient-Win64-Shipping.exe`，不会再误认其它 `*-Shipping.exe`。
 引号、尾部反斜杠、首尾空白都会被 `trim_w()` 去掉，所以从资源管理器拖进窗口的路径也能直接用。
 
 ---

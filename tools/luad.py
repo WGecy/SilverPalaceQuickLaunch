@@ -13,6 +13,7 @@ without the official launcher.
 Usage: python luad.py <file.luac> [> out.txt]
 """
 
+import json
 import struct
 import sys
 
@@ -26,37 +27,51 @@ OPS = (
     "VARARG VARARGPREP EXTRAARG"
 ).split()
 
+MAX_PROTO_DEPTH = 200
+
+
+class LuaFormatError(Exception):
+    """Raised when a .luac file is malformed or truncated."""
+
 
 class Reader:
     def __init__(self, buf, off=0):
         self.b = buf
         self.o = off
 
+    def need(self, n):
+        if n < 0 or self.o + n > len(self.b):
+            raise LuaFormatError("truncated file at offset %d (need %d bytes)" % (self.o, n))
+
     def u8(self):
+        self.need(1)
         v = self.b[self.o]
         self.o += 1
         return v
 
     def u32(self):
+        self.need(4)
         v = struct.unpack_from("<I", self.b, self.o)[0]
         self.o += 4
         return v
 
     def uns(self):
         x = 0
-        while True:
+        for _ in range(5):
             byte = self.u8()
             x = (x << 7) | (byte & 0x7F)
             if byte & 0x80:
-                break
-        return x
+                return x
+        raise LuaFormatError("integer too large at offset %d" % self.o)
 
     def i64(self):
+        self.need(8)
         v = struct.unpack_from("<q", self.b, self.o)[0]
         self.o += 8
         return v
 
     def dbl(self):
+        self.need(8)
         v = struct.unpack_from("<d", self.b, self.o)[0]
         self.o += 8
         return v
@@ -65,12 +80,15 @@ class Reader:
         n = self.uns()
         if n == 0:
             return None
+        self.need(n - 1)
         v = self.b[self.o:self.o + n - 1]
         self.o += n - 1          # this build omits the trailing NUL
         return v.decode("utf-8", "replace")
 
 
-def load_function(r, name):
+def load_function(r, name, depth=0):
+    if depth > MAX_PROTO_DEPTH:
+        raise LuaFormatError("prototype nesting too deep")
     f = {"name": name}
     f["source"] = r.string()
     f["ld"] = r.uns()
@@ -98,11 +116,12 @@ def load_function(r, name):
         elif t in (4, 20):
             consts.append(("str", r.string()))
         else:
-            raise SystemExit("unknown constant type %d at %d" % (t, r.o))
+            raise LuaFormatError("unknown constant type %d at %d" % (t, r.o))
     f["K"] = consts
 
     f["ups"] = [(r.u8(), r.u8(), r.u8()) for _ in range(r.uns())]
-    f["protos"] = [load_function(r, "%s.p%d" % (name, i)) for i in range(r.uns())]
+    f["protos"] = [load_function(r, "%s.p%d" % (name, i), depth + 1)
+                   for i in range(r.uns())]
 
     for _ in range(r.uns()):
         r.u8()
@@ -118,16 +137,25 @@ def load_function(r, name):
 
 
 def load(path):
-    b = open(path, "rb").read()
+    with open(path, "rb") as fh:
+        b = fh.read()
     if b[:4] != b"\x1bLua":
-        raise SystemExit("not a Lua bytecode file: %s" % path)
+        raise LuaFormatError("not a Lua bytecode file: %s" % path)
     r = Reader(b, 4)
-    r.u8()          # version
-    r.u8()          # format
+    version = r.u8()
+    fmt = r.u8()
+    if version != 0x54:
+        raise LuaFormatError("unsupported bytecode version 0x%02x (expected 0x54)" % version)
+    if fmt != 0:
+        raise LuaFormatError("unsupported bytecode format %d" % fmt)
     r.o += 6        # LUAC_DATA
-    r.u8()          # instruction size
-    r.u8()          # lua_Integer size
-    r.u8()          # lua_Number size
+    r.need(0)
+    if r.u8() != 4:
+        raise LuaFormatError("unsupported instruction size")
+    if r.u8() != 8:
+        raise LuaFormatError("unsupported lua_Integer size")
+    if r.u8() != 8:
+        raise LuaFormatError("unsupported lua_Number size")
     r.i64()         # LUAC_INT
     r.dbl()         # LUAC_NUM
     r.u8()          # number of upvalues of main
@@ -150,7 +178,9 @@ def decode(i):
 def const(f, i):
     if 0 <= i < len(f["K"]):
         t, v = f["K"][i]
-        return '"%s"' % v if t == "str" else str(v)
+        if t == "str":
+            return json.dumps(v, ensure_ascii=False)
+        return str(v)
     return "<K%d>" % i
 
 
@@ -231,7 +261,11 @@ def main(argv):
         print(__doc__)
         return 1
     out = []
-    disassemble(load(argv[1]), out)
+    try:
+        disassemble(load(argv[1]), out)
+    except (LuaFormatError, OSError) as exc:
+        print("luad: %s" % exc, file=sys.stderr)
+        return 1
     print("\n".join(out))
     return 0
 
